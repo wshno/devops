@@ -81,12 +81,13 @@ The target repos' Dependabot waits 14 days for GitHub Actions, so the bump norma
 
 ### Access
 
-The workflow uses the **wshno-repo-settings** GitHub App (Administration, Contents, Pull requests and Workflows: write;
-Checks: read). It can change rulesets and branch protection, so:
+The workflow uses the **wshno-repo-settings** GitHub App (Administration, Contents, Pull requests, Variables and
+Workflows: write; Checks: read). It can change rulesets and branch protection, so:
 
 - its key (secret `REPO_SETTINGS_PRIVATE_KEY`, variable `REPO_SETTINGS_CLIENT_ID`) lives only in the `repo-settings`
   environment, which only `main` can use;
-- each run mints one token per owner, limited to the listed repos;
+- each job mints its tokens per owner, limited to the listed repos and the permissions it needs; only the token for
+  `sync-extras.py` can write variables (`RUNS_ON`);
 - the GitOps repos (hwinther/proxmox, hwinther/private-apps) and hwinther/reusable-workflows are not managed, and the App
   isn't installed there.
 

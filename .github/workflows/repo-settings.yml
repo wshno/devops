@@ -2,7 +2,7 @@ name: Repository settings sync
 
 # Applies one baseline of repository settings to the repos in settings-sync/repos-<owner>.yml, with
 # joshjohanning/bulk-github-repo-settings-sync-action and the wshno-repo-settings GitHub App
-# (Administration, Contents, Pull requests and Workflows: write).
+# (Administration, Contents, Pull requests, Variables and Workflows: write).
 #
 # That App can change or remove rulesets and branch protection, so its key lives only in the
 # `repo-settings` environment, which only main can deploy to (a private repo on the free plan can't
@@ -122,15 +122,31 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 -I settings-sync/sync-labels.py "${args[@]}"
 
-      # Nor issues or artifact and log retention (Administration: write): settings-sync/sync-extras.py.
+      # Nor issues, artifact and log retention (Administration: write) or RUNS_ON: settings-sync/sync-extras.py.
       # Issues on everywhere: scheduled workflows report failures as issues, and the report counts the
       # open ones. Retention: GitHub's default is 90 days; on the private repos (free plan) artifacts
       # count against the 500 MB Actions storage quota. The repo setting is also the ceiling, so
       # quality-artifact's 90 days become this: the wshno/devops report then loses a repo's quality
       # data once its newest main build is older than this.
+      #
+      # RUNS_ON needs Variables: write, so this step gets its own token, minted after everything else has
+      # synced: if an installation hasn't approved that permission, only this step is lost. The action
+      # doesn't list permission-actions-variables (actions/create-github-app-token#231), so the run
+      # warns about an unexpected input, but it passes every permission-* input on to the API.
+      - name: Mint the issues, retention and RUNS_ON token for ${{ matrix.owner }}
+        id: extras-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.REPO_SETTINGS_CLIENT_ID }}
+          private-key: ${{ secrets.REPO_SETTINGS_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          repositories: ${{ steps.repos.outputs.list }}
+          permission-actions-variables: write
+          permission-administration: write
+
       - name: Sync issues and artifact retention (${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry run' || 'apply' }})
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.extras-token.outputs.token }}
           OWNER: ${{ matrix.owner }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
