@@ -65,12 +65,18 @@ jobs:
           for l in "${managed[@]}"; do
             if [ -z "${wanted[$l]:-}" ] && [ -n "${has[$l]:-}" ]; then remove+=("$l"); fi
           done
-          args=()
-          if [ "${#add[@]}" -gt 0 ]; then args+=(--add-label "$(IFS=,; echo "${add[*]}")"); fi
-          if [ "${#remove[@]}" -gt 0 ]; then args+=(--remove-label "$(IFS=,; echo "${remove[*]}")"); fi
-          if [ "${#args[@]}" -eq 0 ]; then
+          if [ "${#add[@]}" -eq 0 ] && [ "${#remove[@]}" -eq 0 ]; then
             echo "Labels already match: ${want[*]:-none}"
             exit 0
           fi
           echo "add: ${add[*]:-} remove: ${remove[*]:-}"
-          gh pr edit "$PR" -R "$REPO" "${args[@]}"
+          # REST, not `gh pr edit`: older gh versions (on self-hosted runners) also query the
+          # Projects (classic) field there, which GitHub now rejects, so the edit fails.
+          if [ "${#add[@]}" -gt 0 ]; then
+            fields=()
+            for l in "${add[@]}"; do fields+=(-f "labels[]=$l"); done
+            gh api -X POST "repos/$REPO/issues/$PR/labels" "${fields[@]}" --silent
+          fi
+          for l in "${remove[@]}"; do
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$l" --silent
+          done

@@ -80,7 +80,9 @@ jobs:
             exit 0
           fi
           gh label create automerge -R "$REPO" --color 0E8A16 --description "Merged automatically once every check is green" 2>/dev/null || true
-          gh pr edit "$PR" -R "$REPO" --add-label automerge
+          # REST, not `gh pr edit`: older gh versions (on self-hosted runners) also query the
+          # Projects (classic) field there, which GitHub now rejects.
+          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=automerge" --silent
 
   check:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
