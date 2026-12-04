@@ -86,7 +86,7 @@ jobs:
       #   wsh-rtl-sdr's bump workflows open them with GITHUB_TOKEN, and with this off the PR step fails.
       #   That also lets Actions approve PRs, which grants nothing here: no ruleset requires reviews.
       - name: Sync settings (${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry run' || 'apply' }})
-        uses: joshjohanning/bulk-github-repo-settings-sync-action@9858824f2b9a1c9da959a4dd542338d4661b4feb # v2.16.0
+        uses: joshjohanning/bulk-github-repo-settings-sync-action@1cfce57399b9703925002719b895835b9edb97fe # v2.17.0
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           repositories-file: settings-sync/repos-${{ matrix.owner }}.yml
