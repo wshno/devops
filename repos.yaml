@@ -4,6 +4,7 @@
 #   kind      app (deployed; has images and e2e) or library (packages, workflows)
 #   report    full (default): release, drift, PRs, frameworks and quality; prs: open PRs only
 #   minimums  per-repo overrides of the minimums below
+#   recommended  per-repo overrides of the recommended versions below
 #   branch_workflows  per-repo replacement for the list below
 
 # Lowest accepted version per framework: below is red, at or above is green. Raise one when every
@@ -35,6 +36,13 @@ branch_workflows:
   - pages-after-e2e.yml
   - api-docs-pages.yml
   - zap-scan.yml
+
+# Newest version we move to when convenient: at or above the minimum but below this is yellow.
+# Same keys and comparison as minimums; a framework left out here has no yellow step.
+# .NET: 10 is LTS and 11 STS, both EOL 2028-11-14. Libraries now target 11 first and moving up is
+# usually trivial, so 10 is a nudge, not a requirement.
+recommended:
+  dotnet: '11'
 
 minimums:
   node: '26'

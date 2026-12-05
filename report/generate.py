@@ -14,8 +14,9 @@ Writes <out-dir>/index.html and <out-dir>/data.json. Per repo, from the GitHub A
               Dockerfile `FROM python:X.Y`, workflow python_version / python-version; red once
               endoflife.date marks it EOL), .NET TargetFramework(s) from *.csproj /
               Directory.Build.props, and the npm packages in `minimums` from every package.json,
-              each against its minimum in repos.yaml: below is red, at or above green. .NET is
-              also red once endoflife.date marks it EOL. npm's latest shows in the tooltip.
+              each against its minimum in repos.yaml: below is red, at or above green. A
+              `recommended` version (repos.yaml) adds yellow between the two. .NET is also red once
+              endoflife.date marks it EOL. npm's latest shows in the tooltip.
   workflows   runs of every workflow on the latest release tag (container.yml publishing images and
               manifests, npm/NuGet deploys), the newest `release_workflow` run when it is newer than
               that release (a failed "Create release" leaves no tag), and the newest finished run on
@@ -350,7 +351,16 @@ def meets(version, minimum):
     return version_tuple(version)[:parts] >= version_tuple(minimum)[:parts]
 
 
-def frameworks(repo, owner, branch, minimums, dotnet, pythons, npm_cache):
+def grade(version, minimum, recommended):
+    """below (red) under the minimum, warn (yellow) under the recommended version, else ok."""
+    if minimum is not None and not meets(version, minimum):
+        return "below"
+    if recommended is not None and not meets(version, recommended):
+        return "warn"
+    return "ok"
+
+
+def frameworks(repo, owner, branch, minimums, recommended, dotnet, pythons, npm_cache):
     tree = try_gh(f"/repos/{repo}/git/trees/{branch}?recursive=1", owner)
     paths = [t["path"] for t in (tree or {}).get("tree", []) if t["type"] == "blob" and PROJECT_FILE.search(t["path"])]
     npm_packages = [p for p in minimums if p not in ("node", "dotnet", "python")]
@@ -403,8 +413,8 @@ def frameworks(repo, owner, branch, minimums, dotnet, pythons, npm_cache):
         minimum = minimums.get("node")
         node_out = {
             "version": str(lowest) if lowest == highest else f"{lowest}-{highest}",
-            "minimum": minimum,
-            "status": "unknown" if minimum is None else "ok" if meets(lowest, minimum) else "below",
+            "minimum": minimum, "recommended": recommended.get("node"),
+            "status": "unknown" if minimum is None else grade(lowest, minimum, recommended.get("node")),
             "sources": dict(sorted(node.items())),
         }
 
@@ -414,13 +424,13 @@ def frameworks(repo, owner, branch, minimums, dotnet, pythons, npm_cache):
         lowest = min(cycles_by_minor.values(), key=version_tuple)
         highest = max(cycles_by_minor.values(), key=version_tuple)
         minimum = minimums.get("python")
-        below = minimum is not None and not meets(lowest, minimum)
+        status = grade(lowest, minimum, recommended.get("python"))
         cycle = pythons.get(lowest)
         python_out = {
             "version": lowest if lowest == highest else f"{lowest}-{highest}",
-            "minimum": minimum,
+            "minimum": minimum, "recommended": recommended.get("python"),
             "eol": cycle.get("eol") if cycle else None,
-            "status": "below" if below or past_eol(cycle) else "unknown" if minimum is None else "ok",
+            "status": "below" if status == "below" or past_eol(cycle) else "unknown" if minimum is None else status,
             "sources": dict(sorted(cycles_by_minor.items())),
         }
 
@@ -430,20 +440,20 @@ def frameworks(repo, owner, branch, minimums, dotnet, pythons, npm_cache):
         major = NET_TFM.match(tfm).group(1)
         cycle = cycles.get(major)
         eol = past_eol(cycle)
-        minimum = minimums.get("dotnet")
-        below = minimum is not None and not meets(major, minimum)
+        status = grade(major, minimums.get("dotnet"), recommended.get("dotnet"))
         dotnet_out.append({
-            "tfm": tfm, "minimum": minimum, "eol": cycle.get("eol") if cycle else None, "latestMajor": latest_major,
-            "status": "below" if below or eol or not cycle else "ok",
+            "tfm": tfm, "minimum": minimums.get("dotnet"), "recommended": recommended.get("dotnet"),
+            "eol": cycle.get("eol") if cycle else None, "latestMajor": latest_major,
+            "status": "below" if eol or not cycle else status,
         })
 
     npm_out = []
     for package in npm_packages:
         for version, used_in in sorted(npm.get(package, {}).items()):
             npm_out.append({
-                "name": package, "version": version, "minimum": minimums[package],
+                "name": package, "version": version, "minimum": minimums[package], "recommended": recommended.get(package),
                 "latest": npm_latest(package, npm_cache),
-                "status": "ok" if meets(version, minimums[package]) else "below", "usedIn": sorted(used_in),
+                "status": grade(version, minimums[package], recommended.get(package)), "usedIn": sorted(used_in),
             })
     return {"node": node_out, "python": python_out, "dotnet": dotnet_out, "npm": npm_out}
 
@@ -507,13 +517,14 @@ def collect(config):
             "prs": prs,
             "issues": issues,
             "branches": stale_branches(repo, owner, branch, ignore),
-            "frameworks": frameworks(repo, owner, branch, {**config["minimums"], **entry.get("minimums", {})}, dotnet, pythons, npm_cache),
+            "frameworks": frameworks(repo, owner, branch, {**config["minimums"], **entry.get("minimums", {})},
+                                    {**config.get("recommended", {}), **entry.get("recommended", {})}, dotnet, pythons, npm_cache),
         })
         rows[-1]["workflows"] = workflow_runs(repo, owner, branch, release, config.get("release_workflow", "tag-and-release.yml"),
                                               entry.get("branch_workflows", config.get("branch_workflows", [])))
         rows[-1]["quality"], rows[-1]["qualityDetails"] = quality(repo, owner, branch)
     return {"generatedAt": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "dotnetLatestMajor": dotnet[1], "minimums": config["minimums"],
-            "coverageThreshold": config.get("coverage_threshold", 70), "repos": rows}
+            "recommended": config.get("recommended", {}), "coverageThreshold": config.get("coverage_threshold", 70), "repos": rows}
 
 
 # --- HTML -----------------------------------------------------------------------------------------
@@ -799,23 +810,28 @@ def chip(status, label, title, newer=False):
     return f'<span class="chip {status}" title="{esc(title)}">{esc(label)}{mark}</span>'
 
 
+def wanted(x):
+    """Tooltip start: the minimum, plus the recommended version when one is set."""
+    return f"minimum {x['minimum']}" + (f" | recommended {x['recommended']}" if x.get("recommended") else "")
+
+
 def cell_frameworks(r):
     f = r["frameworks"]
     chips = []
     if f["node"]:
         n = f["node"]
         sources = ", ".join(f"{path}: {major}" for path, major in n["sources"].items())
-        chips.append(chip(n["status"], f"Node {n['version']}", f"minimum {n['minimum']} | {sources}"))
+        chips.append(chip(n["status"], f"Node {n['version']}", f"{wanted(n)} | {sources}"))
     if f.get("python"):
         py = f["python"]
         sources = ", ".join(f"{path}: {v}" for path, v in py["sources"].items())
-        chips.append(chip(py["status"], f"Python {py['version']}", f"minimum {py['minimum']} | EOL {py['eol']} | {sources}"))
+        chips.append(chip(py["status"], f"Python {py['version']}", f"{wanted(py)} | EOL {py['eol']} | {sources}"))
     for d in f["dotnet"]:
-        chips.append(chip(d["status"], f".NET {d['tfm'][3:]}", f"minimum {d['minimum']} | EOL {d['eol']} | newest {d['latestMajor']}"))
+        chips.append(chip(d["status"], f".NET {d['tfm'][3:]}", f"{wanted(d)} | EOL {d['eol']} | newest {d['latestMajor']}"))
     for p in f["npm"]:
         latest = version_tuple(p["latest"])
         newer = bool(latest and latest[0] > version_tuple(p["version"])[0])
-        title = f"minimum {p['minimum']} | latest {p['latest']} | {', '.join(p['usedIn'])}"
+        title = f"{wanted(p)} | latest {p['latest']} | {', '.join(p['usedIn'])}"
         chips.append(chip(p["status"], f"{p['name']} {p['version']}", title, newer))
     return "".join(chips) or '<span class="muted">-</span>'
 
@@ -1078,7 +1094,8 @@ def legend(threshold):
         ("Unreleased on main", "nothing to release", f"1–{DRIFT_BAD_COMMITS - 1} commits", f"≥ {DRIFT_BAD_COMMITS} commits"),
         ("Branches without PR", "–", f"branch with no PR, oldest ≤ {NOPR_BAD_DAYS} d; commits after merge",
          f"branch with no PR older than {NOPR_BAD_DAYS} d"),
-        ("Frameworks", "at or above minimum", "–", "below minimum or EOL"),
+        ("Frameworks", "at or above recommended (minimum when none is set)",
+         "at or above minimum, below recommended (recommended in repos.yaml)", "below minimum or EOL"),
         ("Tests", "all passed", f"quality data older than {QUALITY_STALE_DAYS} d", "any test failed"),
         ("Line coverage", f"≥ {t} %", f"{low}–{t} %", f"< {low} %"),
         ("Warnings", "0", f"1–{WARNINGS_BAD - 1}", f"≥ {WARNINGS_BAD}"),
@@ -1120,7 +1137,7 @@ def render(data):
 <body><main>
 <header><h1>Repository report</h1>{THEME_TOGGLE}</header>
 <p class="sub">Generated {esc(data["generatedAt"])} · newest .NET: {data["dotnetLatestMajor"]} ·
-<span class="chip ok">at or above minimum</span><span class="chip below">below minimum / EOL</span>
+<span class="chip ok">current</span><span class="chip warn">below recommended</span><span class="chip below">below minimum / EOL</span>
 <span class="muted">\u2191 newer major on npm</span> ·
 <a href="#legend">thresholds</a> · <a href="data.json">data.json</a></p>
 <div class="wrap scroll"><table>
