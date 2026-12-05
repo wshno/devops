@@ -16,6 +16,10 @@ Writes <out-dir>/index.html and <out-dir>/data.json. Per repo, from the GitHub A
               Directory.Build.props, and the npm packages in `minimums` from every package.json,
               each against its minimum in repos.yaml: below is red, at or above green. .NET is
               also red once endoflife.date marks it EOL. npm's latest shows in the tooltip.
+  workflows   runs of every workflow on the latest release tag (container.yml publishing images and
+              manifests, npm/NuGet deploys), the newest `release_workflow` run when it is newer than
+              that release (a failed "Create release" leaves no tag), and the newest finished run on
+              the default branch of each workflow in `branch_workflows` (repos.yaml)
   quality     summary.json (hwinther/reusable-workflows docs/quality-artifact.md) from the newest
               `quality-summary` workflow artifact on the default branch
   branches    branches without an open PR (GraphQL), in both tables: "delete" when the last PR was
@@ -145,6 +149,58 @@ def release_and_drift(repo, owner, branch):
         "truncated": len(compare.get("files", [])) >= 300,
     }
     return info, drift
+
+
+# A finished run with one of these conclusions says nothing about the workflow's health (superseded by
+# a newer push, or every job skipped), so the default-branch column looks past it.
+RUN_NOT_DECISIVE = {"cancelled", "skipped", "neutral", "stale"}
+
+
+def run_info(run):
+    if run["status"] != "completed":
+        state = "running"
+    else:
+        state = "ok" if run["conclusion"] == "success" else "failed"
+    return {"name": run["name"], "path": run["path"], "state": state, "conclusion": run["conclusion"],
+            "url": run["html_url"], "createdAt": run["created_at"], "attempt": run.get("run_attempt", 1)}
+
+
+def workflow_runs(repo, owner, branch, release, release_file, watch):
+    """Release and default-branch workflow state.
+
+    tagRuns: the newest run per workflow on the latest release tag. A re-run keeps its run (the
+    conclusion is the newest attempt's), so re-running a failed publish turns it green; a cancelled
+    run on a tag counts as failed, since nothing was published.
+    createRelease: the newest run of release_file, only when it started after the latest release.
+    branch: per workflow file in watch that the repo has, its newest finished, decisive run on the
+    default branch that a pull request did not trigger.
+    """
+    listed = try_gh(f"/repos/{repo}/actions/workflows?per_page=100", owner) or {}
+    files = {w["path"].rsplit("/", 1)[-1]: w for w in listed.get("workflows", []) if w["state"] == "active"}
+    result = {"tagRuns": [], "createRelease": None, "branch": []}
+    if release:
+        tag = urllib.parse.quote(release["tag"], safe="")
+        runs = (try_gh(f"/repos/{repo}/actions/runs?branch={tag}&event=push&per_page=50", owner) or {}).get("workflow_runs", [])
+        newest = {}
+        for run in runs:  # newest first
+            newest.setdefault(run["path"], run)
+        result["tagRuns"] = [run_info(run) for run in newest.values() if run["conclusion"] != "skipped"]
+    if release_file in files:
+        runs = (try_gh(f"/repos/{repo}/actions/workflows/{files[release_file]['id']}/runs?per_page=1", owner) or {}).get("workflow_runs", [])
+        if runs and (not release or runs[0]["created_at"] > release["publishedAt"]):
+            result["createRelease"] = run_info(runs[0])
+    ref = urllib.parse.quote(branch, safe="")
+    for name in watch:
+        if name not in files:
+            continue
+        runs = (try_gh(f"/repos/{repo}/actions/workflows/{files[name]['id']}/runs?branch={ref}&per_page=20"
+                       "&exclude_pull_requests=true", owner) or {}).get("workflow_runs", [])
+        for run in runs:
+            if run["event"] == "pull_request" or run["status"] != "completed" or run["conclusion"] in RUN_NOT_DECISIVE:
+                continue
+            result["branch"].append(run_info(run))
+            break
+    return result
 
 
 def open_prs(repo, owner):
@@ -453,6 +509,8 @@ def collect(config):
             "branches": stale_branches(repo, owner, branch, ignore),
             "frameworks": frameworks(repo, owner, branch, {**config["minimums"], **entry.get("minimums", {})}, dotnet, pythons, npm_cache),
         })
+        rows[-1]["workflows"] = workflow_runs(repo, owner, branch, release, config.get("release_workflow", "tag-and-release.yml"),
+                                              entry.get("branch_workflows", config.get("branch_workflows", [])))
         rows[-1]["quality"], rows[-1]["qualityDetails"] = quality(repo, owner, branch)
     return {"generatedAt": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "dotnetLatestMajor": dotnet[1], "minimums": config["minimums"],
             "coverageThreshold": config.get("coverage_threshold", 70), "repos": rows}
@@ -494,6 +552,7 @@ a.drill { color:inherit; display:inline-block } a.drill:hover { text-decoration:
 .muted { color:var(--muted) } .num { font-variant-numeric:tabular-nums }
 .chip { display:inline-block; padding:1px 7px; margin:0 4px 4px 0; border-radius:999px; font-size:12px; white-space:nowrap }
 .chip.ok { color:var(--ok); background:var(--ok-bg) } .chip.below { color:var(--bad); background:var(--bad-bg) }
+.chip.warn { color:var(--warn); background:var(--warn-bg) } a.chip:hover { text-decoration:none; outline:1px solid currentColor }
 .chip.unknown { color:var(--muted); background:var(--line) } .chip sup { font-size:10px; margin-left:2px }
 .ok { color:var(--ok) } .warn { color:var(--warn) } .bad { color:var(--bad); font-weight:600 }
 .kind { font-size:11px; color:var(--muted); margin-left:6px }
@@ -560,6 +619,36 @@ def cell_release(r):
     age = rel["ageDays"]
     cls = age_class(age)
     return f'<a href="{esc(rel["url"])}">{esc(rel["tag"])}</a><br><span class="{cls}">{age} d ago</span>'
+
+
+RUN_CHIP = {"ok": "ok", "running": "warn", "failed": "below"}
+
+
+def run_chip(run, label=None):
+    title = f"{run['name']}: {run['conclusion'] or 'in progress'} · {run['createdAt']}"
+    if run["attempt"] > 1:
+        title += f" · attempt {run['attempt']}"
+    return f'<a class="chip {RUN_CHIP[run["state"]]}" href="{esc(run["url"])}" title="{esc(title)}">{esc(label or run["name"])}</a>'
+
+
+def cell_release_runs(r):
+    """Runs on the latest release tag, and a failed or running "Create release" newer than it."""
+    w = r.get("workflows") or {}
+    chips = []
+    created = w.get("createRelease")
+    if created and created["state"] != "ok":
+        chips.append(run_chip(created, f"{created['name']} {'running' if created['state'] == 'running' else 'failed'}"))
+    chips += [run_chip(run) for run in w.get("tagRuns", [])]
+    if chips:
+        return "".join(chips)
+    # Some release tags trigger nothing (reusable-workflows' tags are pushed from a freeze commit and
+    # build nothing; wsh-pve's releases come from its build workflows), so no runs is not a warning.
+    return '<span class="muted">no runs on the tag</span>' if r["release"] else '<span class="muted">-</span>'
+
+
+def cell_branch_runs(r):
+    runs = (r.get("workflows") or {}).get("branch", [])
+    return "".join(run_chip(run) for run in runs) or '<span class="muted">-</span>'
 
 
 def cell_drift(r):
@@ -970,6 +1059,9 @@ def legend(threshold):
     t, low = threshold, threshold - COVERAGE_WARN_MARGIN
     rows = [
         ("Latest release", f"≤ {AGE_WARN_DAYS} d old", f"{AGE_WARN_DAYS + 1}–{AGE_BAD_DAYS} d old", f"> {AGE_BAD_DAYS} d old"),
+        ("Release workflows", "every run on the latest release tag succeeded", "a run still going",
+         "a run on the tag failed or was cancelled; Create release failed after the latest release"),
+        ("Workflows on main", "newest finished run succeeded (cancelled and skipped runs are passed over)", "–", "newest finished run failed"),
         ("Unreleased on main", "nothing to release", f"1–{DRIFT_BAD_COMMITS - 1} commits", f"≥ {DRIFT_BAD_COMMITS} commits"),
         ("Branches without PR", "–", f"branch with no PR, oldest ≤ {NOPR_BAD_DAYS} d; commits after merge",
          f"branch with no PR older than {NOPR_BAD_DAYS} d"),
@@ -1002,7 +1094,7 @@ def render(data):
         q = r["quality"]
         rows.append(
             f"<tr>{repo_cell(r)}"
-            f"<td>{cell_release(r)}</td><td>{cell_drift(r)}</td><td class=\"prs\">{cell_prs(r)}</td>"
+            f"<td>{cell_release(r)}</td><td>{cell_release_runs(r)}</td><td>{cell_branch_runs(r)}</td><td>{cell_drift(r)}</td><td class=\"prs\">{cell_prs(r)}</td>"
             f"<td class=\"prs\">{cell_issues(r)}</td>"
             f"<td class=\"prs\">{cell_branches(r)}</td><td>{cell_frameworks(r)}</td>"
             f"<td>{cell_tests(q)}</td><td>{drill(r, 'coverage', cell_coverage(q, data['coverageThreshold']))}</td>"
@@ -1019,8 +1111,8 @@ def render(data):
 <span class="muted">\u2191 newer major on npm</span> ·
 <a href="#legend">thresholds</a> · <a href="data.json">data.json</a></p>
 <div class="wrap"><table>
-<thead><tr><th>Repository</th><th>Latest release</th><th>Unreleased on main</th><th>Open PRs</th><th>Open issues</th><th>Branches without PR</th><th>Frameworks</th>
-<th>Tests</th><th>Line coverage</th><th>Warnings</th><th>Vulnerabilities</th></tr></thead>
+<thead><tr><th>Repository</th><th>Latest release</th><th>Release workflows</th><th>Workflows on main</th><th>Unreleased on main</th><th>Open PRs</th><th>Open issues</th>
+<th>Branches without PR</th><th>Frameworks</th><th>Tests</th><th>Line coverage</th><th>Warnings</th><th>Vulnerabilities</th></tr></thead>
 <tbody>
 {chr(10).join(rows)}
 </tbody></table></div>
