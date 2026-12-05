@@ -543,6 +543,13 @@ main { max-width:2400px; margin:0 auto; padding:24px 16px }
 h1 { font-size:20px; margin:0 0 4px } h2 { font-size:16px; margin:28px 0 10px }
 .wrap.fit { display:inline-block; max-width:100% } table.narrow { min-width:0; width:auto } .prs { white-space:nowrap } table.narrow td.num { text-align:right; min-width:90px } .sub { color:var(--muted); margin:0 0 20px }
 .wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px }
+/* The repository table scrolls inside the window both ways, so its horizontal scrollbar is always on
+   screen in a narrow window; the header row and the repository column stay put while scrolling. */
+.wrap.scroll { overflow:auto; max-height:calc(100vh - 120px) }
+.wrap.scroll thead th { position:sticky; top:0; z-index:2; background:var(--card) }
+.wrap.scroll td:first-child, .wrap.scroll th:first-child { position:sticky; left:0; z-index:1; background:var(--card) }
+.wrap.scroll th:first-child { z-index:3 }
+details.legend { margin-top:28px } details.legend > summary { font-size:16px; font-weight:700; cursor:pointer; margin-bottom:10px }
 table { border-collapse:collapse; width:100%; min-width:1100px }
 th, td { text-align:left; vertical-align:top; padding:10px 12px; border-bottom:1px solid var(--line) }
 th { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap }
@@ -573,7 +580,13 @@ THEME_SCRIPT = """<script>
     });
   }
   apply(stored());
+  function openLegend() {
+    var legend = document.getElementById("legend");
+    if (legend && location.hash === "#legend") { legend.open = true; legend.scrollIntoView(); }
+  }
+  window.addEventListener("hashchange", openLegend);
   document.addEventListener("DOMContentLoaded", function () {
+    openLegend();
     apply(stored());
     document.querySelectorAll(".theme button").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -1073,12 +1086,12 @@ def legend(threshold):
     ]
     body = "\n".join(f'<tr><td>{esc(col)}</td><td class="ok">{esc(ok)}</td><td class="warn">{esc(warn)}</td>'
                      f'<td class="bad">{esc(bad)}</td></tr>' for col, ok, warn, bad in rows)
-    return f"""<h2 id="legend">Thresholds</h2>
+    return f"""<details class="legend" id="legend"><summary>Thresholds</summary>
 <div class="wrap fit"><table class="narrow">
 <thead><tr><th>Column</th><th>Green</th><th>Yellow (warning)</th><th>Red (error)</th></tr></thead>
 <tbody>
 {body}
-</tbody></table></div>"""
+</tbody></table></div></details>"""
 
 
 def render(data):
@@ -1110,7 +1123,7 @@ def render(data):
 <span class="chip ok">at or above minimum</span><span class="chip below">below minimum / EOL</span>
 <span class="muted">\u2191 newer major on npm</span> ·
 <a href="#legend">thresholds</a> · <a href="data.json">data.json</a></p>
-<div class="wrap"><table>
+<div class="wrap scroll"><table>
 <thead><tr><th>Repository</th><th>Latest release</th><th>Release workflows</th><th>Workflows on main</th><th>Unreleased on main</th><th>Open PRs</th><th>Open issues</th>
 <th>Branches without PR</th><th>Frameworks</th><th>Tests</th><th>Line coverage</th><th>Warnings</th><th>Vulnerabilities</th></tr></thead>
 <tbody>
