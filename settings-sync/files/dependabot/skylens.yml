@@ -112,6 +112,9 @@ updates:
       swashbuckle:
         patterns:
           - 'Swashbuckle.*'
+      testcontainers:
+        patterns:
+          - 'Testcontainers*'
       opentelemetry:
         patterns:
           - 'OpenTelemetry.*'

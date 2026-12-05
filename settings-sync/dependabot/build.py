@@ -114,6 +114,11 @@ NUGET = block("nuget", DEEP, extra=(
                      "Microsoft.NET.Test.Sdk"]),
         ("microsoft", ["Microsoft.*", "System.*"], ["Microsoft.OpenApi"]),
         ("swashbuckle", ["Swashbuckle.*"]),
+        # Testcontainers provider packages (Testcontainers.PostgreSql, Testcontainers.RabbitMq, ...)
+        # depend on the same-version Testcontainers core, so bumping one provider alone unifies the
+        # core to the new version while the other provider stays old and tests fail at runtime with
+        # MissingMethodException; all Testcontainers packages must move in one PR.
+        ("testcontainers", ["Testcontainers*"]),
         ("opentelemetry", ["OpenTelemetry.*"]),
     ])))
 
