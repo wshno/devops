@@ -24,7 +24,7 @@ jobs:
   update-lockfiles:
     permissions:
       contents: read
-    uses: hwinther/reusable-workflows/.github/workflows/dependabot-update-dotnet-lockfiles.yml@5f93d88183deb19afd8377e9b87b656f8b180a89 # v2.48.3
+    uses: hwinther/reusable-workflows/.github/workflows/dependabot-update-dotnet-lockfiles.yml@cbbc76a3f65c54c8855aa785c6aba0841d3ae23b # v2.49.0
     with:
       app_client_id: ${{ vars.DEVOPS_BOT_CLIENT_ID }}
       environment: devops-bot
