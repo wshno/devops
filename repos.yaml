@@ -4,6 +4,7 @@
 #   kind      app (deployed; has images and e2e) or library (packages, workflows)
 #   report    full (default): release, drift, PRs, frameworks and quality; prs: open PRs only
 #   minimums  per-repo overrides of the minimums below
+#   branch_workflows  per-repo replacement for the list below
 
 # Lowest accepted version per framework: below is red, at or above is green. Raise one when every
 # repo should move (e.g. typescript to 7 once we're ready for it). `node` is read from
@@ -16,6 +17,24 @@
 # Line coverage per file below this is flagged on the drill-down pages (and the per-component
 # figure on the main page turns yellow below it, red 15 points under it).
 coverage_threshold: 70
+
+# "Release workflows" column: every workflow run on the latest release tag (red when one failed), plus
+# the newest run of release_workflow when it started after that release (a failed "Create release"
+# leaves no tag, so nothing else shows it).
+release_workflow: tag-and-release.yml
+# "Workflows on main" column: the newest finished run on the default branch of each of these that the
+# repo has, in this order (the README status line). Pull request, cancelled and skipped runs are
+# passed over; a workflow with no such run is left out.
+branch_workflows:
+  - pr-e2e.yml
+  - e2e.yml
+  - ci.yml
+  - nightly-e2e.yml
+  - nightly-preview.yml
+  - pages.yml
+  - pages-after-e2e.yml
+  - api-docs-pages.yml
+  - zap-scan.yml
 
 minimums:
   node: '26'
