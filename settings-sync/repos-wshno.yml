@@ -22,6 +22,8 @@
 # a repo tunes it with its own .github/format.yml.
 # Labels themselves come from settings-sync/labels.yml (sync-labels.py, applied directly).
 # Issues on and 30 days of artifact and log retention everywhere (sync-extras.py, applied directly).
+# Public repos also get an Actions policy allowing pull_request_target for label.yml, type-label.yml
+# and the lockfiles workflow (GitHub blocks it by default since 2026-12-02; sync-extras.py).
 #
 # CodeQL default setup is turned OFF everywhere (code-scanning: false in the workflow); the scanners
 # are zizmor, poutine (and Grype) uploading SARIF.

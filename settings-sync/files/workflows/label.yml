@@ -2,10 +2,15 @@
 # Triages pull requests and applies labels based on the paths modified.
 # Config: .github/labeler.yml — https://github.com/actions/labeler
 name: Labeler
+
+# pull_request_target so fork PRs are labelled too (their pull_request token is read-only), as the
+# actions/labeler README recommends. Safe: no checkout, nothing from the PR runs; labeler reads the
+# config and the changed paths through the API. Public repos need the Actions policy that allows
+# pull_request_target for this file (settings-sync/sync-extras.py).
 on:
-  pull_request_target:
-  pull_request:
-    types: [opened]
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+
+permissions: {}
 
 jobs:
   label:

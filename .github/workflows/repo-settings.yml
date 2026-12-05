@@ -122,7 +122,8 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 -I settings-sync/sync-labels.py "${args[@]}"
 
-      # Nor issues, artifact and log retention (Administration: write) or RUNS_ON: settings-sync/sync-extras.py.
+      # Nor issues, artifact and log retention (Administration: write), RUNS_ON or the Actions policy
+      # that allows pull_request_target for the synced workflows: settings-sync/sync-extras.py.
       # Issues on everywhere: scheduled workflows report failures as issues, and the report counts the
       # open ones. Retention: GitHub's default is 90 days; on the private repos (free plan) artifacts
       # count against the 500 MB Actions storage quota. The repo setting is also the ceiling, so
@@ -144,7 +145,7 @@ jobs:
           permission-actions-variables: write
           permission-administration: write
 
-      - name: Sync issues and artifact retention (${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry run' || 'apply' }})
+      - name: Sync issues, artifact retention, RUNS_ON and Actions policy (${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry run' || 'apply' }})
         env:
           GH_TOKEN: ${{ steps.extras-token.outputs.token }}
           OWNER: ${{ matrix.owner }}

@@ -16,6 +16,13 @@ only written when it differs.
   `${{ vars.RUNS_ON || 'ubuntu-latest' }}`, so a private repo out of GitHub-hosted minutes can move
   them to its own runners. Only private repos may list a self-hosted label: on a public repo a pull
   request from a fork would run on the machine. Repos not in the file are left alone.
+- An Actions policy that allows pull_request_target for the synced workflows that need it, on public
+  repos. GitHub blocks pull_request_target in public repos by default since 2026-12-02 unless a policy
+  allows it; private repos aren't affected. The policy names the workflow files, so a new workflow
+  with that trigger stays blocked until it is added here. Why each one needs the trigger:
+  label.yml and type-label.yml label fork PRs too (a fork's pull_request token is read-only), and
+  dependabot-update-dotnet-lockfiles.yml needs the App key from the main-only devops-bot environment.
+  pull_request is allowed as well because the policy's event list is an allowlist for these files.
 """
 import json
 import os
@@ -29,7 +36,17 @@ ROOT = pathlib.Path(__file__).resolve().parent
 API = "https://api.github.com"
 
 
-def call(method, path, body=None):
+POLICY_NAME = "Allow pull_request_target for the synced workflows"
+POLICY_WORKFLOWS = [
+    ".github/workflows/label.yml",
+    ".github/workflows/type-label.yml",
+    ".github/workflows/dependabot-update-dotnet-lockfiles.yml",
+]
+POLICY_EVENTS = ["pull_request", "pull_request_target"]
+POLICIES_API_VERSION = "2026-03-10"
+
+
+def call(method, path, body=None, api_version="2022-11-28"):
     req = urllib.request.Request(
         API + path,
         method=method,
@@ -37,7 +54,7 @@ def call(method, path, body=None):
         headers={
             "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
             "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
+            "X-GitHub-Api-Version": api_version,
         },
     )
     with urllib.request.urlopen(req) as resp:
@@ -77,6 +94,44 @@ def sync_runs_on(repo, label, private, dry_run):
     return change(before or "unset", label)
 
 
+def wanted_policy():
+    return {
+        "name": POLICY_NAME,
+        "enforcement": "active",
+        "conditions": {"workflow_path": {"include": POLICY_WORKFLOWS, "exclude": []}},
+        "rules": [{"type": "restrict_action_events", "parameters": {"allowed_events": POLICY_EVENTS}}],
+    }
+
+
+def policy_shape(policy):
+    """The fields this script manages, order-insensitive, from a wanted or an API policy."""
+    paths = ((policy.get("conditions") or {}).get("workflow_path") or {})
+    rules = sorted((r["type"], tuple(sorted((r.get("parameters") or {}).get("allowed_events") or [])))
+                   for r in policy.get("rules") or [])
+    return (policy.get("enforcement"), tuple(sorted(paths.get("include") or [])),
+            tuple(sorted(paths.get("exclude") or [])), tuple(rules))
+
+
+def sync_policy(repo, dry_run):
+    """Creates or updates the pull_request_target policy; returns the change for the summary."""
+    def api(method, path, body=None):
+        return call(method, f"/repos/{repo}/actions/policies{path}", body, POLICIES_API_VERSION)
+
+    existing = [p for p in api("GET", "?has_parents=false&per_page=100")["policies"] if p["name"] == POLICY_NAME]
+    if len(existing) > 1:
+        raise ValueError(f"{repo} has {len(existing)} policies named {POLICY_NAME!r}; remove the extras by hand")
+    want = wanted_policy()
+    if not existing:
+        if not dry_run:
+            api("POST", "", want)
+        return "created"
+    if policy_shape(existing[0]) == policy_shape(want):
+        return "unchanged"
+    if not dry_run:
+        api("PUT", f"/{existing[0]['id']}", want)
+    return "updated"
+
+
 def change(before, after):
     return "unchanged" if before == after else f"{before} -> {after}"
 
@@ -93,8 +148,9 @@ def main():
     unknown = set(runs_on) - set(repos)
     if unknown:
         sys.exit(f"runs-on.yml lists repos that repos-{owner}.yml does not manage: {sorted(unknown)}")
-    summary = [f"### Issues, retention and RUNS_ON: {owner}{' (dry run)' if dry_run else ''}", "",
-               "| repo | issues | artifact and log retention | RUNS_ON |", "|---|---|---|---|"]
+    summary = [f"### Issues, retention, RUNS_ON and Actions policy: {owner}{' (dry run)' if dry_run else ''}", "",
+               "| repo | issues | artifact and log retention | RUNS_ON | pull_request_target policy |",
+               "|---|---|---|---|---|"]
     failed = False
     for repo in repos:
         try:
@@ -110,22 +166,37 @@ def main():
         except ValueError as e:
             failed = True
             print(f"::error::{e}")
-            summary.append(f"| {repo} | | | refused: public repo |")
+            summary.append(f"| {repo} | | | refused: public repo | |")
             continue
         except urllib.error.HTTPError as e:
             failed = True
             print(f"::error::{repo}: {e.code} {e.reason}: {e.read().decode(errors='replace')[:300]}")
-            summary.append(f"| {repo} | failed: {e.code} | | |")
+            summary.append(f"| {repo} | failed: {e.code} | | | |")
             continue
         except urllib.error.URLError as e:
             failed = True
             print(f"::error::{repo}: {e.reason}")
-            summary.append(f"| {repo} | failed: {e.reason} | | |")
+            summary.append(f"| {repo} | failed: {e.reason} | | | |")
             continue
+        # Its own try: the policies API is new, and a failure here shouldn't hide the settings above.
+        if info["private"]:
+            policy_change = "not needed: private"
+        else:
+            try:
+                policy_change = sync_policy(repo, dry_run)
+            except ValueError as e:
+                failed = True
+                print(f"::error::{e}")
+                policy_change = "failed: duplicates"
+            except urllib.error.HTTPError as e:
+                failed = True
+                print(f"::error::{repo} policy: {e.code} {e.reason}: {e.read().decode(errors='replace')[:300]}")
+                policy_change = f"failed: {e.code}"
         issues_change = change("off" if not issues else "on", "on")
         retention_change = change(retention, days)
-        print(f"{repo}: issues {issues_change}, retention {retention_change}, RUNS_ON {runs_on_change}")
-        summary.append(f"| {repo} | {issues_change} | {retention_change} | {runs_on_change} |")
+        print(f"{repo}: issues {issues_change}, retention {retention_change}, RUNS_ON {runs_on_change}, "
+              f"policy {policy_change}")
+        summary.append(f"| {repo} | {issues_change} | {retention_change} | {runs_on_change} | {policy_change} |")
 
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:

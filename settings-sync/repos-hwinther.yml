@@ -25,6 +25,8 @@
 # a repo tunes it with its own .github/format.yml.
 # Labels themselves come from settings-sync/labels.yml (sync-labels.py, applied directly).
 # Issues on and 30 days of artifact and log retention everywhere (sync-extras.py, applied directly).
+# Public repos also get an Actions policy allowing pull_request_target for label.yml, type-label.yml
+# and the lockfiles workflow (GitHub blocks it by default since 2026-12-02; sync-extras.py).
 # Runner: the synced workflows run on the repository variable RUNS_ON (default ubuntu-latest).
 # settings-sync/runs-on.yml sets it per repo (sync-extras.py, applied directly; private repos only),
 # e.g. self-hosted for ddnsadmin, which is out of GitHub-hosted minutes on the free plan.
