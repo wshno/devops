@@ -24,6 +24,8 @@ HEADER = """# Synced from wshno/devops settings-sync/files/dependabot/{name}.yml
 # Directories are single-level wildcards, one per depth ('/', '/*', '/*/*'); directories without a
 # manifest are skipped. Cooldown: 7 days, 14 for GitHub Actions, so the synced workflows are updated
 # in wshno/devops (Renovate, 7 days) and synced before Dependabot here proposes the same bump.
+# hwinther/reusable-workflows is exempt: with a cooldown, the group targets the newest release older
+# than 14 days and moves refs that are already newer BACK to it.
 # Groups: a dependency goes to the FIRST group that matches; groups that match nothing are harmless.
 # Security updates go to one security-updates group per ecosystem; the other groups take version updates.
 # Commit messages and PR titles are Conventional Commits, chore(deps): / chore(deps-dev):, so the
@@ -49,7 +51,7 @@ DEEP = ["/", "/*", "/*/*"]
 SHALLOW = ["/", "/*"]
 
 
-def block(ecosystem, dirs, cooldown=7, extra="", interval="weekly"):
+def block(ecosystem, dirs, cooldown=7, extra="", interval="weekly", cooldown_exclude=()):
     schedule = "      interval: 'daily'\n" if interval == "daily" else "      interval: 'weekly'\n      day: 'sunday'\n"
     return (f"  - package-ecosystem: {q(ecosystem)}\n"
             "    directories:\n" + seq(dirs, 6)
@@ -57,7 +59,8 @@ def block(ecosystem, dirs, cooldown=7, extra="", interval="weekly"):
             "    schedule:\n" + schedule
             + "    cooldown:\n"
             f"      default-days: {cooldown}\n"
-            "    commit-message:\n"
+            + ("      exclude:\n" + seq(cooldown_exclude, 8) if cooldown_exclude else "")
+            +             "    commit-message:\n"
             "      prefix: 'chore'\n"
             "      include: 'scope'\n"
             "    assignees:\n" + seq(["hwinther"], 6)
@@ -95,7 +98,9 @@ def ignore(entries, comment=""):
     return out
 
 
-ACTIONS = block("github-actions", ["/", "/.github/actions/*"], cooldown=14, extra=groups([
+# Our own releases, pinned by hand right after a fix: no cooldown (see the header).
+ACTIONS = block("github-actions", ["/", "/.github/actions/*"], cooldown=14,
+                cooldown_exclude=["hwinther/reusable-workflows*"], extra=groups([
     ("reusable-workflows", ["hwinther/reusable-workflows*"]),
 ]))
 
