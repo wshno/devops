@@ -128,7 +128,8 @@ repos:
       - *mdiff
       - *typelabel
       - *format
-      - name: PR report workflow
+      - &prreport
+        name: PR report workflow
         source: workflows/pr-report.yml
         target: .github/workflows/pr-report.yml
         group: repository standards
@@ -146,6 +147,7 @@ repos:
       - *automerge
       - *typelabel
       - *format
+      - *prreport
       - *releasecfg
   - repo: wshno/static-server
     dependabot-yml: dependabot/go.yml
