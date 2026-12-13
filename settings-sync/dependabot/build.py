@@ -51,6 +51,14 @@ DEEP = ["/", "/*", "/*/*"]
 SHALLOW = ["/", "/*"]
 
 
+# Repos with the synced dependabot-auto-merge.yml get no assignee from Dependabot: that workflow
+# assigns the owner only to the PRs it won't merge (majors, GitHub Actions, owner-reviewed paths) and
+# to the ones whose checks fail. Stacks whose repos have no auto-merge keep the assignee on every PR.
+ASSIGNEE = "hwinther"
+ASSIGNEE_MARK = "@@ASSIGNEES@@"
+MANUAL_REVIEW_STACKS = {"python-node", "wsh-rtl-sdr"}
+
+
 def block(ecosystem, dirs, cooldown=7, extra="", interval="weekly", cooldown_exclude=()):
     schedule = "      interval: 'daily'\n" if interval == "daily" else "      interval: 'weekly'\n      day: 'sunday'\n"
     return (f"  - package-ecosystem: {q(ecosystem)}\n"
@@ -63,7 +71,7 @@ def block(ecosystem, dirs, cooldown=7, extra="", interval="weekly", cooldown_exc
             +             "    commit-message:\n"
             "      prefix: 'chore'\n"
             "      include: 'scope'\n"
-            "    assignees:\n" + seq(["hwinther"], 6)
+            + ASSIGNEE_MARK
             + extra)
 
 
@@ -211,7 +219,8 @@ STACKS = {
 
 def render(name):
     stack, blocks = STACKS[name]
-    return HEADER.format(name=name, stack=stack) + "\n".join(blocks)
+    assignees = "    assignees:\n" + seq([ASSIGNEE], 6) if name in MANUAL_REVIEW_STACKS else ""
+    return HEADER.format(name=name, stack=stack) + "\n".join(blocks).replace(ASSIGNEE_MARK, assignees)
 
 
 def main():

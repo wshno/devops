@@ -28,8 +28,6 @@ updates:
     commit-message:
       prefix: 'chore'
       include: 'scope'
-    assignees:
-      - 'hwinther'
     groups:
       security-updates:
         applies-to: 'security-updates'
@@ -54,8 +52,6 @@ updates:
     commit-message:
       prefix: 'chore'
       include: 'scope'
-    assignees:
-      - 'hwinther'
     groups:
       security-updates:
         applies-to: 'security-updates'
@@ -79,8 +75,6 @@ updates:
     commit-message:
       prefix: 'chore'
       include: 'scope'
-    assignees:
-      - 'hwinther'
     # update-dotnet-lockfiles triggers the synced dependabot-update-dotnet-lockfiles.yml, which
     # regenerates every project's packages.lock.json (Dependabot only rewrites the bumped project's,
     # so projects referencing it fail the locked-mode restore, NU1004). Setting labels replaces
@@ -137,8 +131,6 @@ updates:
     commit-message:
       prefix: 'chore'
       include: 'scope'
-    assignees:
-      - 'hwinther'
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-patch']
