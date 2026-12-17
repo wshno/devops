@@ -17,6 +17,8 @@
 # settings-sync/dependabot/build.py), synced as .github/dependabot.yml in a PR of its own.
 #
 # dependabot-update-dotnet-lockfiles.yml goes to the .NET repos (packages.lock.json + locked restore).
+# .editorconfig (dotnet.editorconfig, from ClutterStock and test where it started) goes to the same .NET
+# repos: C# style and ReSharper/Rider settings, indentation only for C#, XML/MSBuild and C++ files.
 # type-label.yml + release.yml go to every repo: PR title -> type label -> release notes group.
 # pr-report.yml goes to the repos whose CI and E2E workflows (named CI and E2E) can add sections to the
 # combined PR report (pr_report_enabled); it stays quiet until one does.
@@ -137,6 +139,11 @@ repos:
         source: workflows/dependabot-update-dotnet-lockfiles.yml
         target: .github/workflows/dependabot-update-dotnet-lockfiles.yml
         group: repository standards
+      - &editorconfig
+        name: .NET editorconfig
+        source: dotnet.editorconfig
+        target: .editorconfig
+        group: repository standards
   - repo: hwinther/skylens
     dependabot-yml: dependabot/skylens.yml
     environments-file: *envbot
@@ -159,6 +166,7 @@ repos:
       - *prreport
       - *releasecfg
       - *lockfiles
+      - *editorconfig
   - repo: hwinther/pbs-browser
     dependabot-yml: dependabot/dotnet-node.yml
     environments-file: *envbot
@@ -184,6 +192,7 @@ repos:
       - *prreport
       - *releasecfg
       - *lockfiles
+      - *editorconfig
   - repo: hwinther/ddnsadmin
     dependabot-yml: dependabot/python-node.yml
     allow-auto-merge: false
@@ -223,6 +232,7 @@ repos:
       - *prreport
       - *releasecfg
       - *lockfiles
+      - *editorconfig
   - repo: hwinther/wsh-rtl-sdr
     dependabot-yml: dependabot/wsh-rtl-sdr.yml
     environments-file: *envbot
