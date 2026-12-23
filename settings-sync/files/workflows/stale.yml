@@ -15,6 +15,10 @@ jobs:
 
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        env:
+          # The action keeps its state in a fixed directory under the temp dir. Self-hosted runners on
+          # one machine share /tmp, and the first runner user to create it locks the others out.
+          TMPDIR: ${{ runner.temp }}
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           stale-issue-message: 'No activity for 30 days — marking stale. Comment to keep it open.'
