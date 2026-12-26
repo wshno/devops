@@ -263,6 +263,7 @@ repos:
       - *automerge
       - *typelabel
       - *format
+      - *prreport
       - *releasecfg
   # VS Code extension: its own release.yaml publishes to the Marketplace and Open VSX on a bare
   # x.y.z tag and creates the GitHub release with generated notes, so no synced Create release.
