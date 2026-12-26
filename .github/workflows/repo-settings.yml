@@ -62,7 +62,7 @@ jobs:
 
       - name: Mint wshno-repo-settings token for ${{ matrix.owner }}
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.REPO_SETTINGS_CLIENT_ID }}
           private-key: ${{ secrets.REPO_SETTINGS_PRIVATE_KEY }}
@@ -86,7 +86,7 @@ jobs:
       #   wsh-rtl-sdr's bump workflows open them with GITHUB_TOKEN, and with this off the PR step fails.
       #   That also lets Actions approve PRs, which grants nothing here: no ruleset requires reviews.
       - name: Sync settings (${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'dry run' || 'apply' }})
-        uses: joshjohanning/bulk-github-repo-settings-sync-action@1cfce57399b9703925002719b895835b9edb97fe # v2.17.0
+        uses: joshjohanning/bulk-github-repo-settings-sync-action@e5462fb55308a55e0ae26ef52473a5ae209a9dd3 # v2.17.1
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           repositories-file: settings-sync/repos-${{ matrix.owner }}.yml
@@ -136,7 +136,7 @@ jobs:
       # warns about an unexpected input, but it passes every permission-* input on to the API.
       - name: Mint the issues, retention and RUNS_ON token for ${{ matrix.owner }}
         id: extras-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.REPO_SETTINGS_CLIENT_ID }}
           private-key: ${{ secrets.REPO_SETTINGS_PRIVATE_KEY }}
@@ -188,7 +188,7 @@ jobs:
 
       - name: Mint wshno-repo-settings token for ${{ matrix.owner }}
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.REPO_SETTINGS_CLIENT_ID }}
           private-key: ${{ secrets.REPO_SETTINGS_PRIVATE_KEY }}
