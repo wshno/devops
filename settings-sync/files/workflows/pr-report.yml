@@ -23,7 +23,12 @@ jobs:
       actions: read
       contents: read
       pull-requests: write
-    uses: hwinther/reusable-workflows/.github/workflows/pr-report.yml@a06a4e2c50c67c1c7e8cef8985971b07d5b3479e # v2.54.0
+    uses: hwinther/reusable-workflows/.github/workflows/pr-report.yml@b20bce796228e47553df24b095b149fd8d53e7b9 # v2.55.0
     with:
       # Repository variable RUNS_ON (set by settings-sync/runs-on.yml), e.g. self-hosted on private repos.
       runs_on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+      # The names in workflows: above. The comment isn't rendered again when another workflow ends, so
+      # a slower one would stay listed as running.
+      running_workflows: |
+        CI
+        E2E
