@@ -27,3 +27,8 @@ jobs:
     with:
       # Repository variable RUNS_ON (set by settings-sync/runs-on.yml), e.g. self-hosted on private repos.
       runs_on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+      # The names in workflows: above. The comment isn't rendered again when another workflow ends, so
+      # a slower one would stay listed as running.
+      running_workflows: |
+        CI
+        E2E
